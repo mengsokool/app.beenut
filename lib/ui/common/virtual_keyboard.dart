@@ -8,11 +8,19 @@ class BeenutFullscreenKeyboard extends StatefulWidget {
     required this.initialText,
     required this.onSave,
     this.label,
+    this.obscure = false,
+    this.confirmLabel,
   });
 
   final String initialText;
   final String? label;
   final ValueChanged<String> onSave;
+
+  /// Password entry: show dots, with an eye button to reveal.
+  final bool obscure;
+
+  /// Text for the confirm key; defaults to "Save".
+  final String? confirmLabel;
 
   @override
   State<BeenutFullscreenKeyboard> createState() =>
@@ -24,6 +32,7 @@ class _BeenutFullscreenKeyboardState extends State<BeenutFullscreenKeyboard> {
   bool _isThai = false;
   bool _isShifted = false;
   bool _isSymbols = false;
+  bool _reveal = false;
 
   static final List<List<String>> _enKeys = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -113,8 +122,9 @@ class _BeenutFullscreenKeyboardState extends State<BeenutFullscreenKeyboard> {
     final rows = _isSymbols
         ? [
             ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
-            ['.', '/', '\\', '-', '_', ':', '@', '#'],
-            ['(', ')', '+', '=', '?', '!', '%'],
+            ['.', '/', '\\', '-', '_', ':', '@', '#', '\$', '&'],
+            ['(', ')', '+', '=', '?', '!', '%', '*', ',', ';'],
+            ["'", '"', '~', '^', '<', '>', '[', ']'],
           ]
         : _isThai
         ? (_isShifted ? _thShifted : _thNormal)
@@ -202,7 +212,9 @@ class _BeenutFullscreenKeyboardState extends State<BeenutFullscreenKeyboard> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            _textController.text,
+                            widget.obscure && !_reveal
+                                ? '•' * _textController.text.characters.length
+                                : _textController.text,
                             style: TextStyle(
                               fontSize: previewFontSize,
                               fontWeight: FontWeight.w400,
@@ -215,6 +227,22 @@ class _BeenutFullscreenKeyboardState extends State<BeenutFullscreenKeyboard> {
                       ),
                     ),
                   ),
+                  if (widget.obscure)
+                    IconButton(
+                      icon: Icon(
+                        _reveal
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 22,
+                        color: BeenutTheme.mutedColor(context),
+                      ),
+                      onPressed: () => setState(() => _reveal = !_reveal),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 44,
+                        height: 44,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
                   if (_textController.text.isNotEmpty)
                     IconButton(
                       icon: Icon(
@@ -313,7 +341,7 @@ class _BeenutFullscreenKeyboardState extends State<BeenutFullscreenKeyboard> {
                 Expanded(
                   flex: 2,
                   child: _buildSpecialKey(
-                    I18n.t(context, 'save_btn'),
+                    widget.confirmLabel ?? I18n.t(context, 'save_btn'),
                     color: scheme.primary,
                     textColor: scheme.onPrimary,
                     height: keyHeight,

@@ -17,8 +17,9 @@ import 'tabs/config_tab.dart';
 import 'tabs/model_tab.dart';
 import 'tabs/status_tab.dart';
 import 'tabs/test_tab.dart';
+import 'tabs/wifi_tab.dart';
 
-enum SettingsTask { jobs, camera, display, machine }
+enum SettingsTask { jobs, camera, display, network, machine }
 
 enum MachineSection { model, detection, performance, devices, diagnostics }
 
@@ -175,6 +176,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsTask.jobs => 'settings_jobs',
     SettingsTask.camera => 'settings_camera_task',
     SettingsTask.display => 'tab_interface',
+    SettingsTask.network => 'wifi_title',
     SettingsTask.machine => 'settings_machine',
   });
   String _sectionTitle(MachineSection section) =>
@@ -189,6 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsTask.jobs => Icons.inventory_2_outlined,
     SettingsTask.camera => Icons.videocam_outlined,
     SettingsTask.display => Icons.text_fields_outlined,
+    SettingsTask.network => Icons.wifi_rounded,
     SettingsTask.machine => Icons.tune_outlined,
   };
   IconData _sectionIcon(MachineSection section) => switch (section) {
@@ -601,6 +604,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                         section:
                                             StatusSettingsSection.interface,
                                       ),
+                                    ),
+                                    SettingsTask.network => _scrollContent(
+                                      'network',
+                                      const WifiSettingsPanel(),
                                     ),
                                     SettingsTask.camera => _cameraWorkspace(
                                       config,

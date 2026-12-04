@@ -58,7 +58,10 @@ void main() {
   ]) {
     testWidgets('task navigation has one toolbar at $size', (tester) async {
       await mount(tester, size: size, dark: true);
-      expect(find.byType(SettingsNavButton), findsNWidgets(4));
+      expect(
+        find.byType(SettingsNavButton),
+        findsNWidgets(SettingsTask.values.length),
+      );
       expect(find.text('Basic'), findsNothing);
       expect(find.text('Developer'), findsNothing);
       expect(
@@ -82,7 +85,10 @@ void main() {
     );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsNavButton), findsNWidgets(4));
+    expect(
+      find.byType(SettingsNavButton),
+      findsNWidgets(SettingsTask.values.length),
+    );
     expect(closed, 0);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -184,7 +190,10 @@ void main() {
     expect(find.byKey(const ValueKey('settings-apply-bar')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-back')));
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsNavButton), findsNWidgets(4));
+    expect(
+      find.byType(SettingsNavButton),
+      findsNWidgets(SettingsTask.values.length),
+    );
     expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -368,7 +377,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(OutlinedButton, 'Discard').last);
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsNavButton), findsNWidgets(4));
+      expect(
+        find.byType(SettingsNavButton),
+        findsNWidgets(SettingsTask.values.length),
+      );
       await tester.tap(find.byKey(const ValueKey('settings-task-machine')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings-apply-bar')), findsNothing);

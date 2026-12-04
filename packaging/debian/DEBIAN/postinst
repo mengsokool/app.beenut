@@ -46,6 +46,27 @@ if [ -f /opt/beenut/branding/logo.png ]; then
   chmod 0644 /usr/share/pixmaps/beenut.png /usr/share/icons/hicolor/256x256/apps/beenut.png
 fi
 
+# Touch-screen Wi-Fi settings: the kiosk runs as "beenut" and calls nmcli.
+if [ -d /usr/share/polkit-1 ] || [ -d /etc/polkit-1 ]; then
+  mkdir -p /etc/polkit-1/rules.d
+  cat >/etc/polkit-1/rules.d/50-beenut-networkmanager.rules <<'RULES'
+// BeeNut kiosk: allow the kiosk user to scan, join and forget Wi-Fi networks.
+polkit.addRule(function(action, subject) {
+  var allowed = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.enable-disable-wifi",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.settings.modify.own"
+  ];
+  if (subject.user === "beenut" && allowed.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+});
+RULES
+  chmod 0644 /etc/polkit-1/rules.d/50-beenut-networkmanager.rules
+fi
+
 if command -v beenut-setup >/dev/null 2>&1; then
   beenut-setup --non-interactive --no-appliance-hardening --profile "$package_profile"
 else

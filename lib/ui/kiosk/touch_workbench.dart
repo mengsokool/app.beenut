@@ -7,6 +7,7 @@ import '../../core/i18n.dart';
 import '../../core/models.dart';
 import '../../core/workbench_tokens.dart';
 import '../components/part_selector_card.dart';
+import '../settings/tabs/wifi_tab.dart';
 
 ButtonStyle _kioskSecondaryButtonStyle(
   BuildContext context, {
@@ -49,6 +50,7 @@ class TouchWorkbench extends StatelessWidget {
     required this.onSelectPart,
     required this.onOpenSettings,
     required this.onTogglePause,
+    this.onOpenWifi,
   });
 
   final Widget preview;
@@ -65,6 +67,7 @@ class TouchWorkbench extends StatelessWidget {
   final ValueChanged<String> onSelectPart;
   final VoidCallback onOpenSettings;
   final VoidCallback onTogglePause;
+  final VoidCallback? onOpenWifi;
 
   @override
   Widget build(BuildContext context) {
@@ -418,6 +421,7 @@ class TouchWorkbench extends StatelessWidget {
       height: 56,
       child: Row(
         children: [
+          if (onOpenWifi != null) WifiStatusButton(onPressed: onOpenWifi!),
           Expanded(
             child: FilledButton.icon(
               key: const ValueKey('kiosk-settings-action'),

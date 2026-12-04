@@ -72,7 +72,10 @@ void main() {
     expect(find.byType(KioskPage), findsNothing);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Discard').last);
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsNavButton), findsNWidgets(4));
+    expect(
+      find.byType(SettingsNavButton),
+      findsNWidgets(SettingsTask.values.length),
+    );
 
     // 3. Simulate Android system back button / back gesture
     final popHandled = await tester.binding.handlePopRoute();
