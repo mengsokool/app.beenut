@@ -350,9 +350,20 @@ void AppRuntime::setupConnections()
             if (item.enabled && item.id == partType) {
                 config_.counting.selectedPartType = partType;
                 state_.selectedPartType = partType;
+                // Same frames, different class filter: re-count the recent frames right away.
                 counting_->reset();
                 state_.count = 0;
                 state_.detections.clear();
+                const bool recentFresh = lastInferenceAt_.isValid() &&
+                                         lastInferenceAt_.elapsed() <= qMax(100, config_.counting.timeoutMs);
+                if (!state_.previewPaused && isCountingInputPresent() && recentFresh) {
+                    for (const auto& raw : std::as_const(recentRaw_)) {
+                        const auto counted = counting_->update(true, filterForSelectedPart(raw));
+                        state_.count = counted.count;
+                        state_.detections = counted.detections;
+                    }
+                }
+                publishSnapshot();
                 break;
             }
         }
@@ -364,7 +375,7 @@ void AppRuntime::setupConnections()
         if (!present) {
             state_.count = 0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
             countTestActive_ = false;
             state_.countTestRunning = false;
         }
@@ -415,6 +426,7 @@ void AppRuntime::setupConnections()
         state_.selectedPartType = config_.counting.selectedPartType;
         if (needsCountingReload) {
             counting_->reload(config_.counting);
+            recentRaw_.clear();
             state_.count = 0;
             state_.detections.clear();
             countTestActive_ = false;
@@ -428,7 +440,7 @@ void AppRuntime::setupConnections()
             state_.captureFps = 0.0;
             state_.count = 0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
             countTestActive_ = false;
             state_.countTestRunning = false;
         }
@@ -439,7 +451,7 @@ void AppRuntime::setupConnections()
             state_.processingMs = 0;
             state_.count = 0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
             countTestActive_ = false;
             state_.countTestRunning = false;
             inferenceFrames_ = 0;
@@ -495,11 +507,11 @@ void AppRuntime::setupConnections()
             state_.processingMs = 0;
             state_.inferenceFps = 0.0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
         } else {
             state_.count = 0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
             inferenceFrames_ = 0;
             inferenceWindow_.restart();
             lastInferenceAt_.restart();
@@ -586,7 +598,7 @@ void AppRuntime::setupConnections()
             state_.countTestMessage = "ยังไม่พบถาดวางชิ้นส่วน";
             return;
         }
-        counting_->reset();
+        resetCounting();
         state_.count = 0;
         state_.detections.clear();
         state_.countTestRunning = true;
@@ -609,7 +621,11 @@ void AppRuntime::setupConnections()
         }
 
         ++inferenceFrames_;
-        const auto counted = counting_->update(isCountingInputPresent(), result);
+        recentRaw_.append(result);
+        while (recentRaw_.size() > qMax(1, config_.counting.stableFrames)) {
+            recentRaw_.removeFirst();
+        }
+        const auto counted = counting_->update(isCountingInputPresent(), filterForSelectedPart(result));
         state_.count = counted.count;
         state_.processingMs = result.processingMs;
         state_.detections = counted.detections;
@@ -648,7 +664,7 @@ void AppRuntime::setupConnections()
             syncLightWithTray();
             if (state_.trayPresent) {
                 // Fresh count for every tray: light is just switching on, so start from zero.
-                counting_->reset();
+                resetCounting();
                 state_.count = 0;
                 state_.detections.clear();
             }
@@ -663,7 +679,7 @@ void AppRuntime::setupConnections()
         if (!effectiveRealTime() && wasPresent && !state_.trayPresent) {
             state_.count = 0;
             state_.detections.clear();
-            counting_->reset();
+            resetCounting();
         }
     });
 
@@ -694,16 +710,9 @@ void AppRuntime::setupConnections()
 
 void AppRuntime::updateCameraPowerMode()
 {
-    if (state_.previewPaused) {
-        if (camera_->isReady()) {
-            camera_->stop();
-        }
-        cameraLowPowerMode_ = true;
-        state_.camera = "paused";
-        state_.captureFps = 0.0;
-        return;
-    }
-
+    // Pause stops inference and the light but keeps the camera streaming:
+    // restarting libcamera takes over a second, which made resume feel slow.
+    // The frame rate still follows the tray, as if not paused.
     const bool lowPowerMode = shouldUseCameraLowPower(
         state_.safeMode,
         false,
@@ -712,15 +721,19 @@ void AppRuntime::updateCameraPowerMode()
         countTestActive_,
         thermalPolicy_.forceLowPower);
 
-    if (state_.camera == "paused") {
+    if (!camera_->isReady()) {
+        if (config_.safeMode) {
+            return;
+        }
         cameraLowPowerMode_ = lowPowerMode;
         camera_->setLowPowerMode(lowPowerMode);
-        state_.camera = camera_->start() ? "ready" : "error";
-    } else {
-        if (cameraLowPowerMode_ != lowPowerMode) {
-            cameraLowPowerMode_ = lowPowerMode;
-            state_.camera = camera_->setLowPowerMode(lowPowerMode) ? "ready" : "error";
-        }
+        state_.camera = (camera_->isReady() || camera_->start()) ? "ready" : "error";
+    } else if (cameraLowPowerMode_ != lowPowerMode) {
+        cameraLowPowerMode_ = lowPowerMode;
+        state_.camera = camera_->setLowPowerMode(lowPowerMode) ? "ready" : "error";
+    }
+    if (state_.previewPaused) {
+        state_.camera = "paused";
     }
 
     state_.cameraDetail = camera_->detail();
@@ -749,7 +762,7 @@ void AppRuntime::applyThermalPolicy()
 void AppRuntime::triggerNextInference()
 {
     if (state_.model != "ready" || state_.safeMode || state_.previewPaused || !isCountingInputPresent()) {
-        counting_->reset();
+        resetCounting();
         state_.count = 0;
         state_.detections.clear();
         state_.processingMs = 0;
@@ -789,8 +802,9 @@ void AppRuntime::triggerNextInference()
     gst_sample_ref(sample);
     QMetaObject::invokeMethod(engine_.get(), "runInference",
                               Q_ARG(void*, sample),
-                              Q_ARG(QString, state_.selectedPartType),
-                              Q_ARG(QStringList, selectedPartKeywords(config_.counting)));
+                              // Unfiltered; the part filter is applied in inferenceFinished.
+                              Q_ARG(QString, QStringLiteral("all")),
+                              Q_ARG(QStringList, QStringList{}));
     gst_sample_unref(sample);
 }
 
@@ -834,6 +848,26 @@ void AppRuntime::syncLightWithTray()
         gpio_->setLight(want);
     }
     state_.lightOn = gpio_->lightOn();
+}
+
+InferenceResult AppRuntime::filterForSelectedPart(const InferenceResult& raw) const
+{
+    const auto keywords = selectedPartKeywords(config_.counting);
+    InferenceResult filtered;
+    filtered.processingMs = raw.processingMs;
+    for (const auto& detection : raw.detections) {
+        if (labelMatchesPart(detection.label, state_.selectedPartType, keywords)) {
+            filtered.detections.append(detection);
+        }
+    }
+    filtered.count = static_cast<int>(filtered.detections.size());
+    return filtered;
+}
+
+void AppRuntime::resetCounting()
+{
+    counting_->reset();
+    recentRaw_.clear();
 }
 
 bool AppRuntime::effectiveRealTime() const

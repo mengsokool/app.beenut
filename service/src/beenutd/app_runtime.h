@@ -4,6 +4,7 @@
 #include "service_state.h"
 #include "hardware_discovery.h"
 #include "power_control.h"
+#include "inference_engine.h"
 
 #include <QObject>
 #include <QString>
@@ -96,6 +97,8 @@ private:
     bool effectiveRealTime() const;
     void syncLightWithTray();
     bool isCountingInputPresent() const;
+    InferenceResult filterForSelectedPart(const InferenceResult& raw) const;
+    void resetCounting();
 
     QString configPath_;
     QString runtimeMode_;
@@ -122,6 +125,9 @@ private:
     QElapsedTimer inferenceWindow_;
     QTimer inferenceTimer_;
     QElapsedTimer lastInferenceAt_;
+    // Unfiltered results of the latest frames (at most stable_frames), so a
+    // part-type switch can re-count them at once instead of waiting for new frames.
+    QVector<InferenceResult> recentRaw_;
 
     QTimer gpioTimer_;
     QTimer sysMetricsTimer_;
