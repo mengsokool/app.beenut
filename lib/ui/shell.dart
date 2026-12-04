@@ -30,7 +30,6 @@ class _BeenutShellState extends State<BeenutShell> with WidgetsBindingObserver {
   late final KioskServiceClient client;
   AndroidCameraController? cameraController;
   bool settingsOpen = false;
-  SettingsTask? _settingsTask;
   String? _lastSyncedMode;
   late CameraPermissionStatus _cameraPermission;
   Timer? _splashTimeoutTimer;
@@ -223,7 +222,6 @@ class _BeenutShellState extends State<BeenutShell> with WidgetsBindingObserver {
                       client: client,
                       cameraPermission: _cameraPermission,
                       onRefreshCameraPermission: _refreshCameraPermission,
-                      initialTask: _settingsTask,
                       onClose: () => setState(() => settingsOpen = false),
                     ),
                   )
@@ -237,17 +235,8 @@ class _BeenutShellState extends State<BeenutShell> with WidgetsBindingObserver {
                       cameraPermission: _cameraPermission,
                       onOpenSettings: () {
                         _readCameraPermission();
-                        setState(() {
-                          _settingsTask = null;
-                          settingsOpen = true;
-                        });
+                        setState(() => settingsOpen = true);
                       },
-                      onOpenWifi: Platform.isLinux
-                          ? () => setState(() {
-                              _settingsTask = SettingsTask.network;
-                              settingsOpen = true;
-                            })
-                          : null,
                     ),
                   ),
           ),

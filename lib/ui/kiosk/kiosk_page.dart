@@ -16,7 +16,6 @@ class KioskPage extends StatelessWidget {
     this.cameraController,
     required this.cameraPermission,
     required this.onOpenSettings,
-    this.onOpenWifi,
   });
 
   final MachineSnapshot snapshot;
@@ -24,7 +23,6 @@ class KioskPage extends StatelessWidget {
   final AndroidCameraController? cameraController;
   final CameraPermissionStatus cameraPermission;
   final VoidCallback onOpenSettings;
-  final VoidCallback? onOpenWifi;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +83,6 @@ class KioskPage extends StatelessWidget {
       statusDetail: statusDetail,
       onSelectPart: client.selectPartType,
       onOpenSettings: onOpenSettings,
-      onOpenWifi: onOpenWifi,
       onTogglePause: () => client.setPreviewPaused(!state.previewPaused),
     );
   }
