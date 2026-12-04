@@ -638,10 +638,21 @@ QString GStreamerCamera::sourcePipeline() const
         }
     }
     if (config_.source == "picamera2" || config_.source == "libcamera") {
-        if (config_.device.isEmpty()) {
-            return "libcamerasrc";
+        // Camera Module 3 sits near infinity (blurry tray) unless focus is set.
+        QString controls = config_.lensPosition < 0
+            ? QString(" af-mode=continuous")
+            : QString(" af-mode=manual lens-position=%1").arg(config_.lensPosition, 0, 'f', 2);
+        // A dark tray makes plain auto exposure brighten the whole frame until shiny
+        // parts wash out. "highlight" keeps auto exposure running but caps the
+        // brightest 2% of the image, so it re-tunes itself as the load changes.
+        const QString exposure = config_.exposureMode.trimmed().toLower();
+        if (exposure == "highlight" || exposure == "shadows") {
+            controls += QString(" ae-constraint-mode=%1").arg(exposure);
         }
-        return QString("libcamerasrc camera-name=%1").arg(config_.device);
+        if (config_.device.isEmpty()) {
+            return "libcamerasrc" + controls;
+        }
+        return QString("libcamerasrc camera-name=%1").arg(config_.device) + controls;
     }
     if (config_.source == "v4l2" && !config_.device.isEmpty()) {
         return QString("v4l2src device=%1").arg(config_.device);
@@ -691,12 +702,14 @@ QString GStreamerCamera::pipelineDescription() const
     // Negotiate capture size directly. The previous pre-tee convert/scale and
     // redundant preview scale copied full-resolution frames unnecessarily.
     return QString(
-        "%1 ! video/x-raw,width=%2,height=%3,framerate=%4/1 ! "
+        "%1 ! video/x-raw,width=%2,height=%3,framerate=%4/1%7 ! "
         "identity name=frame_counter silent=true ! tee name=t "
         "t. ! queue leaky=downstream max-size-buffers=1 ! %5 ! appsink name=ai_sink sync=false max-buffers=1 drop=true "
         "t. ! queue leaky=downstream max-size-buffers=1 ! %6 ! appsink name=preview_sink sync=false max-buffers=1 drop=true")
         .arg(sourcePipeline()).arg(w).arg(h).arg(effectiveFps_)
-        .arg(aiTransforms.join(" ! ")).arg(previewTransforms.join(" ! "));
+        .arg(aiTransforms.join(" ! ")).arg(previewTransforms.join(" ! "))
+        // libcamerasrc on Pi 5 fails caps negotiation ("not-negotiated") unless the format is pinned.
+        .arg((config_.source == "picamera2" || config_.source == "libcamera") ? ",format=NV12" : "");
 }
 
 bool GStreamerCamera::ensurePreviewMapping(int width, int height, int yStride, int uvStride, qsizetype frameSize)

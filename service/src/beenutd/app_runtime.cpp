@@ -117,7 +117,7 @@ bool cameraChanged(const CameraConfig& a, const CameraConfig& b)
            a.fps != b.fps || a.idleFps != b.idleFps || a.warmupFrames != b.warmupFrames ||
            a.previewTransport != b.previewTransport ||
            a.exposureMode != b.exposureMode || a.flipHorizontal != b.flipHorizontal ||
-           a.flipVertical != b.flipVertical;
+           a.flipVertical != b.flipVertical || a.lensPosition != b.lensPosition;
 }
 
 bool modelChanged(const ModelConfig& a, const ModelConfig& b)
@@ -133,7 +133,10 @@ bool gpioChanged(const GpioConfig& a, const GpioConfig& b)
 {
     return a.backend != b.backend || a.chip != b.chip ||
            a.traySensorPin != b.traySensorPin || a.relayPin != b.relayPin ||
-           a.activeLow != b.activeLow || a.debounceMs != b.debounceMs;
+           a.activeLow != b.activeLow || a.debounceMs != b.debounceMs ||
+           a.traySensor != b.traySensor || a.tofBus != b.tofBus || a.tofAddress != b.tofAddress ||
+           a.tofThresholdMm != b.tofThresholdMm || a.tofHysteresisMm != b.tofHysteresisMm ||
+           a.tofMedianWindow != b.tofMedianWindow;
 }
 
 bool countingChanged(const CountingConfig& a, const CountingConfig& b)
@@ -455,6 +458,7 @@ void AppRuntime::setupConnections()
         state_.gpio = gpio_->status();
         state_.gpioDetail = gpio_->detail();
         state_.lightOn = gpio_->lightOn();
+        syncLightWithTray();
         capabilities_ = discoverRuntimeCapabilities(config_);
         updateCameraPowerMode();
         control_->broadcastCapabilities(capabilities_);
@@ -492,8 +496,19 @@ void AppRuntime::setupConnections()
             state_.inferenceFps = 0.0;
             state_.detections.clear();
             counting_->reset();
+        } else {
+            state_.count = 0;
+            state_.detections.clear();
+            counting_->reset();
+            inferenceFrames_ = 0;
+            inferenceWindow_.restart();
+            lastInferenceAt_.restart();
         }
+        syncLightWithTray();
         updateCameraPowerMode();
+        if (!inferenceTimer_.isActive()) {
+            inferenceTimer_.start(0);
+        }
         publishSnapshot();
     });
 
@@ -550,6 +565,7 @@ void AppRuntime::setupConnections()
                 gpio_->detail(),
                 QJsonObject{
                     {"trayPresent", gpio_->trayPresent()},
+                    {"tofMedianMm", gpio_->tofMedianMm()},
                     {"lightOn", gpio_->lightOn()},
                     {"backend", gpio_->status()},
                 }));
@@ -583,6 +599,12 @@ void AppRuntime::setupConnections()
         workerBusy_ = false;
 
         if (state_.model != "ready" || state_.safeMode || state_.previewPaused || !isCountingInputPresent()) {
+            // Keep the inference loop alive. Returning without rescheduling here left the timer
+            // stopped when a frame was in flight during pause / tray removal, so counting never
+            // resumed until a config save restarted it.
+            if (!inferenceTimer_.isActive()) {
+                inferenceTimer_.start(intervals_.idleInferenceRetryMs);
+            }
             return;
         }
 
@@ -620,7 +642,20 @@ void AppRuntime::setupConnections()
 
     QObject::connect(&gpioTimer_, &QTimer::timeout, this, [&]() {
         const auto wasPresent = state_.trayPresent;
+        gpio_->poll();  // ToF: new reading -> median -> hysteresis
         state_.trayPresent = gpio_->trayPresent();
+        if (wasPresent != state_.trayPresent) {
+            syncLightWithTray();
+            if (state_.trayPresent) {
+                // Fresh count for every tray: light is just switching on, so start from zero.
+                counting_->reset();
+                state_.count = 0;
+                state_.detections.clear();
+            }
+            if (!inferenceTimer_.isActive()) {
+                inferenceTimer_.start(0);
+            }
+        }
         state_.lightOn = gpio_->lightOn();
         state_.gpio = gpio_->status();
         state_.gpioDetail = gpio_->detail();
@@ -786,6 +821,19 @@ void AppRuntime::publishInitialSnapshot()
     publishSnapshot();
     control_->broadcastCapabilities(capabilities_);
     control_->broadcastConfigValidation(validateConfig(config_, capabilities_));
+}
+
+void AppRuntime::syncLightWithTray()
+{
+    // Tray sensor mode: light on only while a tray is in (and the app is not paused).
+    if (!hardwareTraySensorActive(config_.counting.triggerMode, gpio_->status())) {
+        return;
+    }
+    const bool want = state_.trayPresent && !state_.previewPaused && !state_.safeMode;
+    if (gpio_->lightOn() != want) {
+        gpio_->setLight(want);
+    }
+    state_.lightOn = gpio_->lightOn();
 }
 
 bool AppRuntime::effectiveRealTime() const

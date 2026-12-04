@@ -34,6 +34,7 @@ else()
     onnx_yolo_engine.cpp
     power_control.cpp
     service_state.cpp
+    tof_sensor.cpp
   )
   set_target_properties(beenut_service_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

@@ -94,6 +94,7 @@ private:
     void publishSnapshot();
     void publishInitialSnapshot();
     bool effectiveRealTime() const;
+    void syncLightWithTray();
     bool isCountingInputPresent() const;
 
     QString configPath_;

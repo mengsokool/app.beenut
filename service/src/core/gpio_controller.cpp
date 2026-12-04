@@ -101,6 +101,15 @@ bool GpioController::start()
         detail_ = "GPIO hardware controls disabled on this platform";
         return true;
     }
+    if ((requestedBackend.isEmpty() || requestedBackend == "auto") && executableAvailable("pinctrl")) {
+        backend_ = Backend::Pinctrl;
+        ready_ = true;
+        status_ = "ready";
+        detail_ = "Raspberry Pi pinctrl GPIO active";
+        setLight(false);
+        startTof();
+        return true;
+    }
     if (requestedBackend == "libgpiod" || requestedBackend.isEmpty() || requestedBackend == "auto") {
         ready_ = configureGpiodPins();
         if (ready_) {
@@ -108,6 +117,7 @@ bool GpioController::start()
             status_ = "ready";
             detail_ = "libgpiod GPIO active via gpiod CLI";
             setLight(false);
+            startTof();
             return true;
         }
         if (requestedBackend == "libgpiod") {
@@ -124,6 +134,7 @@ bool GpioController::start()
         status_ = "ready";
         detail_ = "sysfs GPIO active";
         setLight(false);
+        startTof();
         return true;
     }
     return false;
@@ -139,7 +150,42 @@ bool GpioController::start()
 void GpioController::stop()
 {
     setLight(false);
+    tof_.stop();
     ready_ = false;
+}
+
+void GpioController::startTof()
+{
+    if (!usingTof()) {
+        return;
+    }
+    TofSensor::Settings settings;
+    settings.bus = config_.tofBus;
+    settings.address = config_.tofAddress;
+    settings.thresholdMm = config_.tofThresholdMm;
+    settings.hysteresisMm = config_.tofHysteresisMm;
+    settings.medianWindow = config_.tofMedianWindow;
+    if (!tof_.start(settings)) {
+        // Light still works; without a tray signal the runtime falls back to real-time counting.
+        status_ = "error";
+    }
+}
+
+bool GpioController::usingTof() const
+{
+    return config_.traySensor == "tof";
+}
+
+void GpioController::poll()
+{
+    if (usingTof()) {
+        tof_.poll();
+    }
+}
+
+int GpioController::tofMedianMm() const
+{
+    return tof_.medianMm();
 }
 
 bool GpioController::reload(GpioConfig config, bool safeMode)
@@ -168,7 +214,9 @@ void GpioController::setLight(bool enabled)
     const bool allowed = enabled && !safeMode_;
     lightOn_ = allowed;
     if (ready_) {
-        if (backend_ == Backend::Libgpiod) {
+        if (backend_ == Backend::Pinctrl) {
+            writePinctrlPin(config_.relayPin, allowed);
+        } else if (backend_ == Backend::Libgpiod) {
             writeGpiodPin(config_.relayPin, allowed);
         } else {
             writeLinuxPin(config_.relayPin, allowed);
@@ -178,8 +226,14 @@ void GpioController::setLight(bool enabled)
 
 bool GpioController::trayPresent() const
 {
+    if (usingTof()) {
+        return tof_.isReady() ? (tof_.present() || trayOverride_) : trayOverride_;
+    }
     if (!ready_) {
         return trayOverride_;
+    }
+    if (backend_ == Backend::Pinctrl) {
+        return trayOverride_;  // pinctrl backend is only used with the ToF tray sensor
     }
     if (backend_ == Backend::Libgpiod) {
         return readGpiodPin(config_.traySensorPin, trayOverride_);
@@ -199,7 +253,7 @@ QString GpioController::status() const
 
 QString GpioController::detail() const
 {
-    return detail_;
+    return usingTof() ? QString("%1 · %2").arg(detail_, tof_.detail()) : detail_;
 }
 
 bool GpioController::exportPin(int pin)
@@ -321,6 +375,18 @@ bool GpioController::writeGpiodPin(int pin, bool active)
 #if defined(Q_OS_LINUX)
     const bool raw = config_.activeLow ? !active : active;
     return QProcess::execute("gpioset", {config_.chip, QString("%1=%2").arg(pin).arg(raw ? 1 : 0)}) == 0;
+#else
+    Q_UNUSED(pin);
+    Q_UNUSED(active);
+    return false;
+#endif
+}
+
+bool GpioController::writePinctrlPin(int pin, bool active)
+{
+#if defined(Q_OS_LINUX)
+    const bool raw = config_.activeLow ? !active : active;
+    return QProcess::execute("pinctrl", {"set", QString::number(pin), "op", raw ? "dh" : "dl"}) == 0;
 #else
     Q_UNUSED(pin);
     Q_UNUSED(active);

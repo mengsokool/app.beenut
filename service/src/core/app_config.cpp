@@ -82,6 +82,15 @@ AppConfig parseConfig(const QJsonObject& root, AppConfig config)
     config.gpio.relayPin = integer(gpio, "relay_pin", config.gpio.relayPin);
     config.gpio.activeLow = boolean(gpio, "active_low", config.gpio.activeLow);
     config.gpio.debounceMs = integer(gpio, "debounce_ms", config.gpio.debounceMs);
+    config.gpio.traySensor = str(gpio, "tray_sensor", config.gpio.traySensor);
+    if (config.gpio.traySensor != "tof") {
+        config.gpio.traySensor = "gpio";
+    }
+    config.gpio.tofBus = integer(gpio, "tof_bus", config.gpio.tofBus);
+    config.gpio.tofAddress = integer(gpio, "tof_address", config.gpio.tofAddress);
+    config.gpio.tofThresholdMm = std::clamp(integer(gpio, "tof_threshold_mm", config.gpio.tofThresholdMm), 5, 250);
+    config.gpio.tofHysteresisMm = std::clamp(integer(gpio, "tof_hysteresis_mm", config.gpio.tofHysteresisMm), 0, 100);
+    config.gpio.tofMedianWindow = std::clamp(integer(gpio, "tof_median_window", config.gpio.tofMedianWindow), 1, 31);
 
     const auto camera = migratedRoot.value("camera").toObject();
     config.camera.source = str(camera, "source", config.camera.source);
@@ -102,6 +111,7 @@ AppConfig parseConfig(const QJsonObject& root, AppConfig config)
     config.camera.exposureMode = str(camera, "exposure_mode", config.camera.exposureMode);
     config.camera.flipHorizontal = boolean(camera, "flip_horizontal", config.camera.flipHorizontal);
     config.camera.flipVertical = boolean(camera, "flip_vertical", config.camera.flipVertical);
+    config.camera.lensPosition = number(camera, "lens_position", config.camera.lensPosition);
 
     const auto model = migratedRoot.value("model").toObject();
     config.model.engine = str(model, "engine", config.model.engine);
@@ -225,6 +235,12 @@ QJsonObject toJson(const AppConfig& config)
             {"relay_pin", config.gpio.relayPin},
             {"active_low", config.gpio.activeLow},
             {"debounce_ms", config.gpio.debounceMs},
+            {"tray_sensor", config.gpio.traySensor},
+            {"tof_bus", config.gpio.tofBus},
+            {"tof_address", config.gpio.tofAddress},
+            {"tof_threshold_mm", config.gpio.tofThresholdMm},
+            {"tof_hysteresis_mm", config.gpio.tofHysteresisMm},
+            {"tof_median_window", config.gpio.tofMedianWindow},
         }},
         {"camera", QJsonObject{
             {"source", config.camera.source},
@@ -238,6 +254,7 @@ QJsonObject toJson(const AppConfig& config)
             {"exposure_mode", config.camera.exposureMode},
             {"flip_horizontal", config.camera.flipHorizontal},
             {"flip_vertical", config.camera.flipVertical},
+            {"lens_position", config.camera.lensPosition},
         }},
         {"model", QJsonObject{
             {"engine", config.model.engine},

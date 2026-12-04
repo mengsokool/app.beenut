@@ -28,6 +28,13 @@ struct GpioConfig {
     int relayPin = 27;
     bool activeLow = false;
     int debounceMs = 80;
+    // Tray detection: "gpio" (switch on traySensorPin) or "tof" (VL6180X / ToF050C on I2C).
+    QString traySensor = "gpio";
+    int tofBus = 1;
+    int tofAddress = 0x29;
+    int tofThresholdMm = 60;   // tray present when the median distance is below this
+    int tofHysteresisMm = 10;  // must rise above threshold + hysteresis to count as removed
+    int tofMedianWindow = 5;   // median of the last N readings (~100 ms each) smooths sensor swing
 };
 
 struct CameraConfig {
@@ -42,6 +49,8 @@ struct CameraConfig {
     QString exposureMode = "auto";
     bool flipHorizontal = false;
     bool flipVertical = false;
+    // libcamera autofocus: < 0 continuous AF, >= 0 fixed lens position in dioptres (1 / metres).
+    double lensPosition = -1.0;
 };
 
 struct ModelConfig {
