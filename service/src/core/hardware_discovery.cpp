@@ -166,6 +166,45 @@ QJsonArray sortedFormats(const QMap<QString, QJsonObject>& formats)
 
 }  // namespace
 
+bool isStandaloneV4l2Camera(const QString& v4l2Info)
+{
+    // Raspberry Pi camera receivers, ISPs and codecs: raw Bayer or memory-to-memory
+    // nodes that need libcamera; opening them with v4l2src yields no usable image.
+    static const QStringList libcameraOnlyDrivers = {
+        "rp1-cfe", "unicam", "bcm2835-isp", "pispbe", "rpi-hevc-dec", "bcm2835-codec",
+    };
+    if (v4l2Info.trimmed().isEmpty()) {
+        return true;  // v4l2-ctl missing: nothing to judge by, keep the device listed
+    }
+    QString driver;
+    QStringList deviceCaps;
+    bool inDeviceCaps = false;
+    for (const auto& line : v4l2Info.split('\n')) {
+        const auto trimmed = line.trimmed();
+        if (trimmed.startsWith("Driver name", Qt::CaseInsensitive)) {
+            driver = trimmed.section(':', 1).trimmed();
+            inDeviceCaps = false;
+        } else if (trimmed.startsWith("Device Caps", Qt::CaseInsensitive)) {
+            inDeviceCaps = true;
+        } else if (inDeviceCaps) {
+            // Capability names are indented one level deeper than the "Device Caps" line.
+            if (line.startsWith("\t\t") && !trimmed.isEmpty()) {
+                deviceCaps.append(trimmed);
+            } else {
+                inDeviceCaps = false;
+            }
+        }
+    }
+    if (driver.isEmpty() || libcameraOnlyDrivers.contains(driver, Qt::CaseInsensitive)) {
+        return false;
+    }
+    const auto has = [&](const char* cap) { return deviceCaps.contains(QString::fromLatin1(cap), Qt::CaseInsensitive); };
+    const bool capture = has("Video Capture") || has("Video Capture Multiplanar");
+    const bool codecOrOutput = has("Video Memory-to-Memory") || has("Video Memory-to-Memory Multiplanar") ||
+                               has("Video Output") || has("Video Output Multiplanar");
+    return capture && !codecOrOutput;
+}
+
 QJsonArray parseV4l2FormatsText(const QString& text)
 {
     QMap<QString, QJsonObject> formats;
@@ -246,16 +285,15 @@ QJsonArray discoverCameras()
     const auto entries = dev.entryInfoList({"video*"}, QDir::System | QDir::Readable | QDir::Writable, QDir::Name);
     for (const auto& entry : entries) {
         const auto path = entry.absoluteFilePath();
-        auto name = commandOutput("v4l2-ctl", {"--device", path, "--info"});
-        if (name.isEmpty()) {
-            name = QFileInfo(path).fileName();
-        } else {
-            const auto lines = name.split('\n');
-            for (const auto& line : lines) {
-                if (line.contains("Card type", Qt::CaseInsensitive)) {
-                    name = line.section(':', 1).trimmed();
-                    break;
-                }
+        const auto info = commandOutput("v4l2-ctl", {"--device", path, "--info"});
+        if (!isStandaloneV4l2Camera(info)) {
+            continue;
+        }
+        auto name = QFileInfo(path).fileName();
+        for (const auto& line : info.split('\n')) {
+            if (line.contains("Card type", Qt::CaseInsensitive)) {
+                name = line.section(':', 1).trimmed();
+                break;
             }
         }
         auto formats = parseV4l2FormatsText(commandOutput("v4l2-ctl", {"--device", path, "--list-formats-ext"}, 1200));

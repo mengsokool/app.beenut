@@ -66,13 +66,31 @@ GstPadProbeReturn countFrameProbe(GstPad*, GstPadProbeInfo* info, gpointer userD
     return GST_PAD_PROBE_OK;
 }
 
+// "auto" means autovideosrc, which on a Raspberry Pi opens the raw sensor
+// node and delivers unusable Bayer frames (a white, frozen preview). Where
+// libcamera is installed, use it for "auto" instead.
+beenut::CameraConfig resolveAutoSource(beenut::CameraConfig config)
+{
+#if defined(Q_OS_LINUX) && !defined(ANDROID)
+    const auto source = config.source.trimmed().toLower();
+    if (source.isEmpty() || source == "auto") {
+        if (auto* factory = gst_element_factory_find("libcamerasrc")) {
+            gst_object_unref(factory);
+            config.source = "libcamera";
+            config.device.clear();
+        }
+    }
+#endif
+    return config;
+}
+
 }  // namespace
 
 namespace beenut {
 
 GStreamerCamera::GStreamerCamera(CameraConfig config, QString previewSocket, int aiInputSize, double aiMaxFps, QObject* parent)
     : QObject(parent),
-      config_(std::move(config)),
+      config_(resolveAutoSource(std::move(config))),
       previewSocket_(std::move(previewSocket)),
       aiInputSize_(aiInputSize),
       aiMaxFps_(std::max(1.0, aiMaxFps)),
@@ -147,7 +165,7 @@ bool GStreamerCamera::start()
 
 bool GStreamerCamera::reload(CameraConfig config)
 {
-    config_ = std::move(config);
+    config_ = resolveAutoSource(std::move(config));
     lowPowerMode_ = false;
     return start();
 }

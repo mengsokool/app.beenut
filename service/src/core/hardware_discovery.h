@@ -16,6 +16,10 @@ CapabilitySnapshot discoverCapabilities(const AppConfig& config);
 QJsonObject toJson(const CapabilitySnapshot& capabilities);
 QJsonObject validateConfig(const AppConfig& config, const CapabilitySnapshot& capabilities);
 QJsonArray parseV4l2FormatsText(const QString& text);
+// True for a camera v4l2src can use directly (e.g. a USB webcam). False for
+// metadata/codec/ISP nodes and Raspberry Pi sensor front-ends, which only
+// work through libcamera.
+bool isStandaloneV4l2Camera(const QString& v4l2Info);
 double parseMacPowermetricsTemperatureText(const QString& text);
 int resolveAVFoundationDeviceIndex(const QString& deviceStr);
 QString migrateAVFoundationDeviceIndexToUniqueId(const QString& deviceStr);

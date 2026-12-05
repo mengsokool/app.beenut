@@ -273,6 +273,24 @@ ioctl: VIDIOC_ENUM_FMT
     const auto firstFps = first.value("fps").toArray();
     expect(firstFps.contains(30), "v4l2 parser should parse fps values");
 
+    const auto v4l2Info = [](const char* driver, const char* caps) {
+        return QString("Driver Info:\n\tDriver name      : %1\n\tCard type        : %1\n"
+                       "\tCapabilities     : 0x84a00001\n\t\tVideo Capture\n\t\tVideo Output\n\t\tStreaming\n"
+                       "\tDevice Caps      : 0x04200001\n%2Media Driver Info:\n")
+            .arg(QString::fromLatin1(driver), QString::fromLatin1(caps));
+    };
+    expect(beenut::isStandaloneV4l2Camera(v4l2Info("uvcvideo", "\t\tVideo Capture\n\t\tStreaming\n")),
+           "USB webcam capture node should be listed");
+    expect(!beenut::isStandaloneV4l2Camera(v4l2Info("uvcvideo", "\t\tMetadata Capture\n\t\tStreaming\n")),
+           "webcam metadata node should be hidden");
+    expect(!beenut::isStandaloneV4l2Camera(v4l2Info("rp1-cfe", "\t\tVideo Capture\n\t\tStreaming\n")),
+           "Pi sensor receiver needs libcamera and should be hidden");
+    expect(!beenut::isStandaloneV4l2Camera(v4l2Info("pispbe", "\t\tVideo Output Multiplanar\n\t\tStreaming\n")),
+           "Pi ISP node should be hidden");
+    expect(!beenut::isStandaloneV4l2Camera(v4l2Info("some-codec", "\t\tVideo Memory-to-Memory Multiplanar\n")),
+           "codec node should be hidden");
+    expect(beenut::isStandaloneV4l2Camera(QString()), "without v4l2-ctl info the device stays listed");
+
     const auto last = formats.last().toObject();
     const auto lastFps = last.value("fps").toArray();
     expect(last.value("fourcc").toString() == "YUYV", "v4l2 parser should keep fourcc");
