@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BeeNut model package manifest, format_version 1",
+  "description": "manifest.json at the root of a .beenut file. See docs/BEENUT_PACKAGE.md. Cross-field rules (class ids = list order, part classes exist, checksum and model metadata match) are checked by scripts/beenut_package.py verify.",
+  "type": "object",
+  "required": ["format", "format_version", "id", "version", "name", "author", "license", "model", "classes", "parts"],
+  "properties": {
+    "format": { "const": "beenut.model" },
+    "format_version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$",
+      "description": "Stable package id, e.g. stc.nut-washer. Never reused for a different model."
+    },
+    "version": { "$ref": "#/$defs/semver" },
+    "name": { "$ref": "#/$defs/localized" },
+    "description": { "$ref": "#/$defs/localized" },
+    "author": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "license": { "type": "string", "minLength": 1, "description": "SPDX id or LicenseRef-..." },
+    "created": { "type": "string", "description": "ISO 8601 date the model was trained or exported" },
+    "min_app_version": { "$ref": "#/$defs/semver" },
+    "icon": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*\\.png$" },
+    "model": {
+      "type": "object",
+      "required": ["file", "sha256", "size", "input"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*\\.onnx$" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 1 },
+        "engine": { "enum": ["onnx"], "default": "onnx" },
+        "task": { "enum": ["detect"], "default": "detect" },
+        "output_format": { "enum": ["auto", "yolov8", "yolo26-end2end"], "default": "auto" },
+        "input": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": {
+            "width": { "type": "integer", "minimum": 32, "maximum": 4096 },
+            "height": { "type": "integer", "minimum": 32, "maximum": 4096 },
+            "color": { "enum": ["RGB"], "default": "RGB" }
+          }
+        }
+      }
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "One entry per model output class, in class-index order.",
+      "items": {
+        "type": "object",
+        "required": ["id", "key", "name"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 0 },
+          "key": { "$ref": "#/$defs/key" },
+          "name": { "$ref": "#/$defs/localized" },
+          "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Part types the operator can pick; each counts the listed classes.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "classes"],
+        "properties": {
+          "id": { "$ref": "#/$defs/key" },
+          "name": { "$ref": "#/$defs/localized" },
+          "classes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/key" } }
+        }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "description": "Recommended settings, applied on install; the operator may change them later.",
+      "properties": {
+        "confidence_threshold": { "type": "number", "minimum": 0.01, "maximum": 0.99 },
+        "nms_threshold": { "type": "number", "minimum": 0.01, "maximum": 0.99 },
+        "max_fps": { "type": "number", "minimum": 1, "maximum": 30 },
+        "stable_frames": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "exposure_mode": { "enum": ["normal", "highlight", "shadows"] }
+      }
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "key": { "type": "string", "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$" },
+    "localized": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "th": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

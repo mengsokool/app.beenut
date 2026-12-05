@@ -1,0 +1,90 @@
+{
+  "format": "beenut.model",
+  "format_version": 1,
+  "id": "stc.nut-washer",
+  "version": "1.0.0",
+  "name": {
+    "th": "น็อตและแหวนรอง",
+    "en": "Nuts and washers"
+  },
+  "description": {
+    "th": "นับน็อตและแหวนรองบนถาดของเครื่อง BeeNut",
+    "en": "Counts nuts and washers on the BeeNut tray."
+  },
+  "author": {
+    "name": "BeeNut, Surin Technical College"
+  },
+  "license": "AGPL-3.0",
+  "model": {
+    "file": "model.onnx",
+    "sha256": "4eee5f6d40faa5fe8a65eb281dd62b914133d11f514fb2e29481edbebd789837",
+    "size": 9853282,
+    "engine": "onnx",
+    "task": "detect",
+    "output_format": "auto",
+    "input": {
+      "width": 640,
+      "height": 640,
+      "color": "RGB"
+    }
+  },
+  "classes": [
+    {
+      "id": 0,
+      "key": "nut",
+      "name": {
+        "th": "น็อต",
+        "en": "Nut"
+      }
+    },
+    {
+      "id": 1,
+      "key": "washer",
+      "name": {
+        "th": "แหวนรอง",
+        "en": "Washer"
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "nut_washer_all",
+      "name": {
+        "th": "น็อตและแหวนรอง",
+        "en": "Nuts and washers"
+      },
+      "classes": [
+        "nut",
+        "washer"
+      ]
+    },
+    {
+      "id": "nut_only",
+      "name": {
+        "th": "น็อต",
+        "en": "Nuts"
+      },
+      "classes": [
+        "nut"
+      ]
+    },
+    {
+      "id": "washer_only",
+      "name": {
+        "th": "แหวนรอง",
+        "en": "Washers"
+      },
+      "classes": [
+        "washer"
+      ]
+    }
+  ],
+  "defaults": {
+    "confidence_threshold": 0.65,
+    "nms_threshold": 0.7,
+    "max_fps": 5,
+    "stable_frames": 5,
+    "exposure_mode": "highlight"
+  },
+  "created": "2026-12-03"
+}
