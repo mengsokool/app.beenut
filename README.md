@@ -34,7 +34,10 @@ BeeNut turns a desktop machine, Raspberry Pi, or SBC into a dedicated object-cou
 - ONNX Runtime inference for custom YOLO object-detection models.
 - Stable gated counting with confidence filters and temporal smoothing.
 - Touch-first kiosk UI with theme, model, camera, GPIO, and target catalog settings.
-- Raspberry Pi GPIO support with mock fallbacks for local development.
+- Raspberry Pi GPIO support (libgpiod or `pinctrl`) with mock fallbacks for local development.
+- Tray detection with a time-of-flight sensor, so counting and the light start when a tray is put in.
+- Phone-style Wi-Fi setup on the touchscreen (NetworkManager).
+- Portable `.beenut` model packages: one file with the model, class names, part types and recommended settings.
 - Release packaging for macOS, Linux desktop, and Raspberry Pi appliance installs.
 - Field diagnostics, validation scripts, release manifests, and checksum evidence.
 
@@ -125,6 +128,19 @@ service/models/my-model/
 
 BeeNut first reads class names from ONNX metadata. If none are available, it falls back to `labels.txt` next to the model. The backend reloads compatible model and label configuration without rebuilding the app.
 
+### `.beenut` model packages
+
+To share a trained model with other machines (USB or a future model store), package it as a `.beenut` file. It holds the ONNX model plus a `manifest.json` with Thai/English names, class order, part types, license, checksum and recommended settings:
+
+```bash
+python scripts/beenut_package.py init best.onnx -o my-model --id school.my-model
+# edit my-model/manifest.json
+python scripts/beenut_package.py pack my-model -o my-model-1.0.0.beenut
+python scripts/beenut_package.py verify my-model-1.0.0.beenut
+```
+
+See [docs/BEENUT_PACKAGE.md](docs/BEENUT_PACKAGE.md). Installing a `.beenut` file from the kiosk is not implemented yet.
+
 ## Build From Source
 
 ### macOS Development
@@ -203,6 +219,7 @@ sudo /opt/beenut/scripts/pi-field-validation.sh \
 - [Operations, build, and deployment](openwiki/operations.md)
 - [Architecture & Design Guide](docs/ARCHITECTURE.md)
 - [Deployment & Validation Guide](docs/DEPLOYMENT.md)
+- [`.beenut` model package format](docs/BEENUT_PACKAGE.md)
 
 ## Releases
 
